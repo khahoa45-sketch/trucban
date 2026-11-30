@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f6feb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trực Ban">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>App Trực Ban</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --fg:#1d2330; --muted:#6b7280; --line:#e3e6eb; --acc:#1f6feb; --we:#fff4e5; --ok:#16803c; --warn:#b45309; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; font:15px/1.5 -apple-system,system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--fg); -webkit-tap-highlight-color:transparent; }
+  header { background:var(--acc); color:#fff; padding:12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+    padding-top:calc(12px + env(safe-area-inset-top)); display:flex; gap:8px; flex-wrap:wrap; align-items:center; position:sticky; top:0; z-index:1; }
+  header h1 { font-size:18px; margin:0 auto 0 0; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { background:transparent; color:#fff; border:1px solid #fff6; }
+  nav button.on { background:#fff; color:var(--acc); }
+  main { max-width:900px; margin:16px auto; padding:0 16px calc(16px + env(safe-area-inset-bottom)); }
+  /* Điện thoại: chữ ô nhập ≥16px để iPhone không tự phóng to, nút to dễ bấm. */
+  @media (max-width:640px) {
+    header h1 { flex-basis:100%; }
+    nav { flex:1; }
+    nav button { flex:1; padding:8px 2px; font-size:13px; }
+    main { padding-left:max(10px, env(safe-area-inset-left)); padding-right:max(10px, env(safe-area-inset-right)); }
+    section { padding:12px; }
+    input, select, textarea { font-size:16px !important; }
+    button { min-height:40px; }
+    th, td { padding:6px 4px; }
+    td button { white-space:nowrap; }
+  }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
+  section[hidden] { display:none; }
+  h2 { font-size:16px; margin:20px 0 10px; }
+  h2:first-child { margin-top:0; }
+  button, input, select, textarea { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; }
+  button { background:var(--acc); color:#fff; border-color:var(--acc); cursor:pointer; }
+  button.ghost { background:#fff; color:var(--fg); border-color:var(--line); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center; }
+  .row > input, .row > textarea { flex:1; min-width:160px; }
+  .row > input[type=date], .row > input[type=number] { flex:0 0 auto; min-width:0; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.we td { background:var(--we); }
+  tr.today td { background:#e8f0fe; font-weight:600; }
+  .muted { color:var(--muted); }
+  .ok { color:var(--ok); }
+  .warn { color:var(--warn); }
+  .big { font-size:22px; font-weight:600; margin:0; }
+  ul.rem { padding-left:20px; margin:0 0 12px; }
+  label.task { display:block; padding:4px 0; }
+  .wrap { overflow-x:auto; }
+  @media print { header, .row, .noprint { display:none !important; } section { border:0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trực Ban</h1>
+  <nav>
+    <button data-tab="today" class="on">Hôm nay</button>
+    <button data-tab="schedule">Lịch trực</button>
+    <button data-tab="log">Sổ trực</button>
+    <button data-tab="people">Nhân sự</button>
+    <button data-tab="settings">Cài đặt</button>
+  </nav>
+</header>
+<main>
+  <section id="today">
+    <h2>Trực ban hôm nay</h2>
+    <p class="big" id="todayName"></p>
+    <p class="muted" id="tomorrowName"></p>
+    <div id="todaySkip"></div>
+
+    <h2>Công việc khi trực</h2>
+    <div id="taskList"></div>
+
+    <h2>Nhắc nhở</h2>
+    <ul class="rem" id="remindList"></ul>
+    <form id="noteForm" class="row">
+      <input type="date" id="noteDate" required>
+      <input id="noteText" placeholder="Thêm nhắc nhở, vd: kiểm tra bình chữa cháy" required>
+      <button>Thêm</button>
+    </form>
+    <button class="ghost" id="notifyBtn">Bật thông báo trên máy này</button>
+  </section>
+
+  <section id="schedule" hidden>
+    <h2>Lịch trực tháng</h2>
+    <div class="row">
+      <input type="month" id="month">
+      <button id="autoBtn">Tự xếp xoay vòng</button>
+      <button class="ghost" onclick="print()">In</button>
+    </div>
+    <div class="wrap"><table><thead><tr><th>Ngày</th><th>Thứ</th><th>Người trực</th><th>Trạng thái</th></tr></thead><tbody id="schedBody"></tbody></table></div>
+    <p class="muted">"Qua lượt": mất lượt hoặc trực bù, chọn ở tab Cài đặt.</p>
+  </section>
+
+  <section id="log" hidden>
+    <h2>Sổ trực ban</h2>
+    <form id="logForm" class="row">
+      <input type="datetime-local" id="logTime" required>
+      <select id="logWho" required></select>
+      <textarea id="logText" rows="2" placeholder="Nội dung: tình hình, sự việc, giao ca..." required></textarea>
+      <button>Ghi</button>
+    </form>
+    <div class="row"><input id="logFilter" placeholder="Tìm trong sổ..."></div>
+    <div class="wrap"><table><thead><tr><th>Thời gian</th><th>Người trực</th><th>Nội dung</th><th class="noprint"></th></tr></thead><tbody id="logBody"></tbody></table></div>
+  </section>
+
+  <section id="people" hidden>
+    <h2>Danh sách nhân sự</h2>
+    <form id="personForm" class="row">
+      <input id="personName" placeholder="Họ tên" required>
+      <button>Thêm</button>
+    </form>
+    <div class="wrap"><table><thead><tr><th>Họ tên</th><th>Đã trực</th><th>Lần trực tới</th><th></th></tr></thead><tbody id="peopleBody"></tbody></table></div>
+
+    <h2>Nhập danh sách</h2>
+    <form id="bulkForm">
+      <textarea id="bulkText" rows="5" style="width:100%" placeholder="Mỗi dòng một tên. Có thể dán thẳng cột tên từ Excel."></textarea>
+      <button style="margin-top:8px">Nhập</button>
+    </form>
+  </section>
+
+  <section id="settings" hidden>
+    <h2>Nhắc trước</h2>
+    <div class="row"><input type="number" id="remindDays" min="0" max="30"> <span>ngày</span></div>
+
+    <h2>Khi có người qua lượt</h2>
+    <div id="skipMode">
+      <label class="task"><input type="radio" name="skipMode" value="lose"> Mất lượt: mọi người phía sau đôn lên 1 ngày</label>
+      <label class="task"><input type="radio" name="skipMode" value="makeup"> Trực bù: người kế tiếp lên trực thay, người qua lượt trực vào ngày của người đó</label>
+    </div>
+
+    <h2>Công việc mỗi ca trực</h2>
+    <form id="taskForm" class="row">
+      <input id="taskName" placeholder="vd: Kiểm tra cửa, khoá; Tắt điện; Ghi sổ giao ca" required>
+      <button>Thêm</button>
+    </form>
+    <table><tbody id="taskBody"></tbody></table>
+
+    <h2>Dữ liệu</h2>
+    <div class="row">
+      <button class="ghost" id="exportBtn">Xuất file sao lưu</button>
+      <label>Nhập file sao lưu: <input type="file" id="importFile" accept=".json"></label>
+    </div>
+    <p class="muted">Dữ liệu lưu trong trình duyệt của máy này. Hãy xuất file sao lưu thường xuyên.</p>
+  </section>
+</main>
+
+<script>
+const KEY = 'trucban-v1';
+const DOW = ['CN','T2','T3','T4','T5','T6','T7'];
+// schedule: {'YYYY-MM-DD': tên}, done: {'YYYY-MM-DD': [việc đã xong]}, skips: {'YYYY-MM-DD': 'tên đã qua lượt'}
+const blank = () => ({ people: [], schedule: {}, logs: [], tasks: [], done: {}, notes: [], skips: {}, remindDays: 3, makeUp: false, notified: '' });
+let db = blank();
+try { db = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { alert('Không lưu được dữ liệu vào trình duyệt.'); } };
+
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const fmtK = k => `${k.slice(8)}/${k.slice(5, 7)}`;
+const dowK = k => DOW[new Date(k + 'T00:00').getDay()];
+const todayK = () => ymd(new Date());
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Xoay vòng: tiếp nối người trực cuối cùng trước đó để không bị lặp.
+function rotate(people, days, lastName) {
+  let i = people.indexOf(lastName) + 1;
+  return days.map(() => people[i++ % people.length]);
+}
+// Qua lượt: bỏ người ngày k, mọi người từ sau k đôn lên 1 ngày, ngày cuối lấy người kế tiếp theo vòng.
+// makeUp (trực bù): chèn lại người qua lượt ngay sau người kế tiếp, tức là đổi ngày với người đó.
+// Ngày để trống (nghỉ lễ) vẫn giữ trống. Trả về tên người qua lượt.
+function skipShift(schedule, people, k, makeUp) {
+  const keys = Object.keys(schedule).filter(x => x >= k).sort();
+  const names = keys.map(x => schedule[x]), who = names.shift();
+  names.push(rotate(people, [0], names.length ? names[names.length - 1] : who)[0]);
+  if (makeUp) names.splice(1, 0, who);
+  keys.forEach((x, i) => schedule[x] = names[i]);
+  return who;
+}
+console.assert(rotate(['A','B','C'], [1,2,3,4], 'B').join() === 'C,A,B,C', 'rotate');
+console.assert(rotate(['A','B'], [1,2], 'X').join() === 'A,B', 'rotate unknown');
+{ const s = { d1: 'A', d2: 'B', d4: 'C', d5: 'A' };
+  console.assert(skipShift(s, ['A','B','C'], 'd2') === 'B' && Object.values(s).join() === 'A,C,A,B' && !s.d3, 'skipShift'); }
+{ const s = { d1: 'A', d2: 'B', d4: 'C', d5: 'A' };
+  console.assert(skipShift(s, ['A','B','C'], 'd2', true) === 'B' && Object.values(s).join() === 'A,C,B,A', 'skipShift makeUp'); }
+
+function monthDays(ym) {
+  const [y, m] = ym.split('-').map(Number), out = [];
+  for (let d = new Date(y, m-1, 1); d.getMonth() === m-1; d.setDate(d.getDate()+1)) out.push(new Date(d));
+  return out;
+}
+
+function reminders() {
+  const out = [], t = new Date(), tk = todayK();
+  const left = db.tasks.filter(x => !(db.done[tk] || []).includes(x)).length;
+  if (db.schedule[tk] && left) out.push({ text: `Hôm nay còn ${left} việc trực chưa xong`, cls: 'warn' });
+  let gapWarned = false;
+  for (let i = 0; i <= db.remindDays; i++) {
+    const k = ymd(addDays(t, i));
+    const when = i === 0 ? 'Hôm nay' : i === 1 ? `Ngày mai (${fmtK(k)})` : `Còn ${i} ngày (${dowK(k)} ${fmtK(k)})`;
+    if (i > 0 && db.schedule[k]) out.push({ text: `${when}: ${db.schedule[k]} trực` });
+    if (!db.schedule[k] && !gapWarned) { gapWarned = true; out.push({ text: `Ngày ${fmtK(k)} chưa có người trực, hãy xếp lịch`, cls: 'warn' }); }
+    db.notes.filter(n => n.date === k).forEach(n => out.push({ text: `${when}: ${n.text}`, id: n.id }));
+  }
+  return out;
+}
+
+function renderToday() {
+  const tk = todayK(), tm = ymd(addDays(new Date(), 1));
+  todayName.textContent = db.schedule[tk] || 'Chưa xếp lịch';
+  tomorrowName.textContent = 'Ngày mai: ' + (db.schedule[tm] || 'chưa xếp');
+  todaySkip.innerHTML = db.schedule[tk] ? `<button class="ghost" data-skip="${tk}">Qua lượt hôm nay</button>` : '';
+  const done = db.done[tk] || [];
+  taskList.innerHTML = db.tasks.map(x => `<label class="task"><input type="checkbox" data-task="${esc(x)}" ${done.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')
+    || '<p class="muted">Chưa có công việc. Thêm ở tab Cài đặt.</p>';
+  const rs = reminders();
+  remindList.innerHTML = rs.map(r => `<li class="${r.cls || ''}">${esc(r.text)} ${r.id ? `<button class="ghost" data-note="${r.id}">Xoá</button>` : ''}</li>`).join('')
+    || '<li class="muted">Không có nhắc nhở.</li>';
+  document.title = (rs.length ? `(${rs.length}) ` : '') + 'App Trực Ban';
+}
+
+function renderSchedule() {
+  const opts = n => '<option value="">—</option>' + db.people.map(p => `<option ${p===n?'selected':''}>${esc(p)}</option>`).join('');
+  const tk = todayK();
+  schedBody.innerHTML = monthDays(month.value).map(d => {
+    const k = ymd(d), n = db.schedule[k], we = d.getDay() % 6 === 0;
+    const doneN = (db.done[k] || []).filter(x => db.tasks.includes(x)).length;
+    const tasks = db.tasks.length && k <= tk ? ` <span class="muted">(${doneN}/${db.tasks.length} việc)</span>` : '';
+    let st = '';
+    if (n && k < tk) st = `<span class="ok">✓ Đã trực</span>${tasks}`;
+    else if (n && k === tk) st = `Đang trực${tasks} <button class="ghost" data-skip="${k}">Qua lượt</button>`;
+    else if (n) st = `<button class="ghost" data-skip="${k}">Qua lượt</button>`;
+    if (db.skips[k]) st += ` <span class="muted">(${esc(db.skips[k])})</span>`;
+    return `<tr class="${we?'we':''} ${k===tk?'today':''}"><td>${fmtK(k)}</td><td>${DOW[d.getDay()]}</td>
+      <td><select data-k="${k}">${opts(n)}</select></td><td>${st}</td></tr>`;
+  }).join('');
+}
+
+function renderLog() {
+  logWho.innerHTML = db.people.map(p => `<option>${esc(p)}</option>`).join('');
+  logWho.value = db.schedule[todayK()] || db.people[0] || '';
+  const q = logFilter.value.toLowerCase();
+  logBody.innerHTML = db.logs
+    .filter(l => !q || (l.who + ' ' + l.text).toLowerCase().includes(q))
+    .sort((a, b) => b.time.localeCompare(a.time))
+    .map(l => `<tr><td>${esc(l.time.replace('T',' '))}</td><td>${esc(l.who)}</td><td style="white-space:pre-wrap">${esc(l.text)}</td>
+      <td class="noprint"><button class="ghost" data-del="${l.id}">Xoá</button></td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Chưa có ghi chép.</td></tr>';
+}
+
+function renderPeople() {
+  const tk = todayK(), keys = Object.keys(db.schedule).sort();
+  peopleBody.innerHTML = db.people.map((p, i) => {
+    const mine = keys.filter(k => db.schedule[k] === p), next = mine.find(k => k >= tk);
+    return `<tr><td>${i+1}. ${esc(p)}</td><td>${mine.filter(k => k < tk).length} lần</td>
+      <td>${next ? `${dowK(next)} ${fmtK(next)}${next === tk ? ' (hôm nay)' : ''}` : '<span class="muted">chưa có</span>'}</td>
+      <td style="text-align:right;white-space:nowrap"><button class="ghost" data-up="${i}">↑</button> <button class="ghost" data-rm="${i}">Xoá</button></td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="muted">Chưa có ai. Thêm người trực ở trên hoặc nhập danh sách.</td></tr>';
+}
+
+function renderSettings() {
+  remindDays.value = db.remindDays;
+  skipMode.querySelector(`[value=${db.makeUp ? 'makeup' : 'lose'}]`).checked = true;
+  taskBody.innerHTML = db.tasks.map((x, i) => `<tr><td>${esc(x)}</td><td style="text-align:right"><button class="ghost" data-rmtask="${i}">Xoá</button></td></tr>`).join('')
+    || '<tr><td class="muted">Chưa có công việc.</td></tr>';
+}
+
+const renderAll = () => { renderToday(); renderSchedule(); renderLog(); renderPeople(); renderSettings(); };
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('main section').forEach(s => s.hidden = s.id !== b.dataset.tab);
+});
+
+// --- Lịch trực ---
+month.value = todayK().slice(0, 7);
+month.onchange = renderSchedule;
+schedBody.onchange = e => {
+  const k = e.target.dataset.k; if (!k) return;
+  e.target.value ? db.schedule[k] = e.target.value : delete db.schedule[k];
+  save(); renderAll();
+};
+autoBtn.onclick = () => {
+  if (!db.people.length) return alert('Hãy thêm nhân sự trước.');
+  const days = monthDays(month.value);
+  if (days.some(d => db.schedule[ymd(d)]) && !confirm('Ghi đè lịch đã có của tháng này?')) return;
+  const before = Object.keys(db.schedule).filter(k => k < ymd(days[0])).sort().pop();
+  rotate(db.people, days, db.schedule[before]).forEach((n, i) => db.schedule[ymd(days[i])] = n);
+  save(); renderAll();
+};
+function doSkip(k) {
+  if (!db.people.length) return alert('Danh sách nhân sự đang trống.');
+  const nextK = Object.keys(db.schedule).filter(x => x > k).sort()[0];
+  const how = db.makeUp && nextK ? `${db.schedule[nextK]} trực thay, ${db.schedule[k]} trực bù ngày ${fmtK(nextK)}.`
+    : db.makeUp ? 'Chưa có lịch phía sau để trực bù, người này sẽ mất lượt.' : 'Những người phía sau sẽ được đôn lên 1 ngày.';
+  if (!confirm(`${db.schedule[k]} qua lượt ngày ${fmtK(k)}?\n${how}`)) return;
+  const who = skipShift(db.schedule, db.people, k, db.makeUp && nextK);
+  db.skips[k] = (db.skips[k] ? db.skips[k] + '; ' : '') + who + ' qua lượt' + (db.makeUp && nextK ? `, trực bù ${fmtK(nextK)}` : '');
+  save(); renderAll();
+}
+document.addEventListener('click', e => { if (e.target.dataset.skip) doSkip(e.target.dataset.skip); });
+
+// --- Hôm nay: công việc & nhắc nhở ---
+taskList.onchange = e => {
+  const x = e.target.dataset.task, k = todayK(), done = db.done[k] = (db.done[k] || []).filter(t => t !== x);
+  if (e.target.checked) done.push(x);
+  save(); renderToday(); renderSchedule();
+};
+noteDate.value = todayK();
+noteForm.onsubmit = e => {
+  e.preventDefault();
+  db.notes.push({ id: Date.now(), date: noteDate.value, text: noteText.value.trim() });
+  noteText.value = ''; save(); renderToday();
+  if (noteDate.value > ymd(addDays(new Date(), db.remindDays))) alert(`Đã lưu. Nhắc nhở sẽ hiện khi còn ${db.remindDays} ngày.`);
+};
+remindList.onclick = e => {
+  const id = +e.target.dataset.note;
+  if (id) { db.notes = db.notes.filter(n => n.id !== id); save(); renderToday(); }
+};
+function notify() {
+  if (!('Notification' in window) || Notification.permission !== 'granted' || db.notified === todayK()) return;
+  const rs = reminders(); if (!rs.length) return;
+  const body = rs.map(r => r.text).join('\n');
+  db.notified = todayK(); save();
+  // iPhone chỉ hiện thông báo qua service worker (app đã thêm vào màn hình chính, iOS 16.4+).
+  navigator.serviceWorker?.getRegistration()
+    .then(reg => reg ? reg.showNotification('Trực ban', { body, icon: 'icon.png' }) : new Notification('Trực ban', { body }))
+    .catch(() => {});
+}
+notifyBtn.onclick = async () => {
+  if (!('Notification' in window)) return alert('Trình duyệt này không hỗ trợ thông báo.');
+  if (await Notification.requestPermission() !== 'granted')
+    return alert('Trình duyệt chưa cho phép thông báo. Nhắc nhở vẫn hiện ở tab Hôm nay và trên tiêu đề tab.');
+  db.notified = ''; notify();
+};
+// shortcut: chỉ nhắc khi app đang mở trên máy này; muốn nhắn tới từng người (Zalo/email) cần máy chủ.
+setInterval(() => { renderToday(); notify(); }, 30 * 60e3);
+
+// --- Sổ trực ban ---
+logTime.value = new Date(Date.now() - new Date().getTimezoneOffset()*6e4).toISOString().slice(0, 16);
+logForm.onsubmit = e => {
+  e.preventDefault();
+  db.logs.push({ id: Date.now(), time: logTime.value, who: logWho.value, text: logText.value.trim() });
+  logText.value = ''; save(); renderLog();
+};
+logFilter.oninput = renderLog;
+logBody.onclick = e => {
+  const id = +e.target.dataset.del;
+  if (id && confirm('Xoá ghi chép này?')) { db.logs = db.logs.filter(l => l.id !== id); save(); renderLog(); }
+};
+
+// --- Nhân sự ---
+personForm.onsubmit = e => {
+  e.preventDefault();
+  const n = personName.value.trim();
+  if (db.people.includes(n)) return alert('Tên đã có.');
+  db.people.push(n); personName.value = ''; save(); renderAll();
+};
+bulkForm.onsubmit = e => {
+  e.preventDefault();
+  const names = bulkText.value.split(/\r?\n/).map(l => l.split('\t')[0].trim()).filter(Boolean);
+  const added = [...new Set(names)].filter(n => !db.people.includes(n));
+  db.people.push(...added); bulkText.value = ''; save(); renderAll();
+  alert(`Đã thêm ${added.length} người` + (names.length > added.length ? `, bỏ qua ${names.length - added.length} tên trùng.` : '.'));
+};
+peopleBody.onclick = e => {
+  const { rm, up } = e.target.dataset;
+  if (rm !== undefined && confirm(`Xoá ${db.people[rm]}? (lịch đã xếp vẫn giữ tên)`)) db.people.splice(rm, 1);
+  else if (up > 0) db.people.splice(up - 1, 0, db.people.splice(up, 1)[0]);
+  else return;
+  save(); renderAll();
+};
+
+// --- Cài đặt ---
+skipMode.onchange = e => { db.makeUp = e.target.value === 'makeup'; save(); };
+remindDays.onchange = () => { db.remindDays = Math.max(0, Math.min(30, Math.round(+remindDays.value) || 0)); save(); renderAll(); };
+taskForm.onsubmit = e => {
+  e.preventDefault();
+  const x = taskName.value.trim();
+  if (!db.tasks.includes(x)) db.tasks.push(x);
+  taskName.value = ''; save(); renderAll();
+};
+taskBody.onclick = e => {
+  const i = e.target.dataset.rmtask;
+  if (i !== undefined) { db.tasks.splice(i, 1); save(); renderAll(); }
+};
+exportBtn.onclick = async () => {
+  const file = new File([JSON.stringify(db, null, 2)], `trucban-${todayK()}.json`, { type: 'application/json' });
+  // Trên iPhone mở bảng Chia sẻ để lưu vào Tệp, gửi Zalo/email...
+  if (navigator.canShare?.({ files: [file] })) {
+    try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+};
+importFile.onchange = async () => {
+  try {
+    const d = JSON.parse(await importFile.files[0].text());
+    if (!Array.isArray(d.people) || !Array.isArray(d.logs) || typeof d.schedule !== 'object') throw 0;
+    if (confirm('Thay toàn bộ dữ liệu hiện tại bằng file này?')) { db = Object.assign(blank(), d); save(); renderAll(); }
+  } catch { alert('File không hợp lệ.'); }
+  importFile.value = '';
+};
+
+renderAll();
+notify();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

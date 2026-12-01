@@ -135,6 +135,18 @@
     </form>
     <div class="wrap"><table><thead><tr><th>Họ tên</th><th>Đã trực</th><th>Lần trực tới</th><th></th></tr></thead><tbody id="peopleBody"></tbody></table></div>
 
+    <h2>Thống kê công bằng</h2>
+    <div class="row">
+      <select id="statRange">
+        <option value="m0">Tháng này</option>
+        <option value="m1">Tháng trước</option>
+        <option value="y">Năm nay</option>
+        <option value="all">Tất cả</option>
+      </select>
+    </div>
+    <div class="wrap"><table><thead><tr><th>Họ tên</th><th>Số ngày</th><th>Cuối tuần</th><th>Qua lượt</th><th>Việc xong</th></tr></thead><tbody id="statBody"></tbody></table></div>
+    <p class="muted" id="statNote"></p>
+
     <h2>Nhập danh sách</h2>
     <form id="bulkForm">
       <textarea id="bulkText" rows="5" style="width:100%" placeholder="Mỗi dòng một tên. Có thể dán thẳng cột tên từ Excel."></textarea>
@@ -293,7 +305,37 @@ function renderSettings() {
     || '<tr><td class="muted">Chưa có công việc.</td></tr>';
 }
 
-const renderAll = () => { renderToday(); renderSchedule(); renderLog(); renderPeople(); renderSettings(); };
+function statRangeKeys() {
+  const t = new Date(), v = statRange.value;
+  if (v === 'y') return [`${t.getFullYear()}-01-01`, `${t.getFullYear()}-12-31`];
+  if (v === 'all') return ['0000', '9999'];
+  const p = ymd(new Date(t.getFullYear(), t.getMonth() - (v === 'm1' ? 1 : 0), 1)).slice(0, 7);
+  return [`${p}-01`, `${p}-31`];
+}
+function renderStats() {
+  const [a, b] = statRangeKeys(), tk = todayK(), inRange = k => k >= a && k <= b;
+  const keys = Object.keys(db.schedule).filter(inRange);
+  // Ghi chú lịch có dạng "Tên qua lượt[, trực bù dd/mm]; Tên đổi ca với ngày dd/mm" — chỉ đếm phần "qua lượt".
+  const skipped = {};
+  Object.keys(db.skips).filter(inRange).forEach(k => db.skips[k].split('; ').forEach(s => {
+    const m = s.match(/^(.+?) qua lượt/); if (m) skipped[m[1]] = (skipped[m[1]] || 0) + 1;
+  }));
+  const rows = db.people.map(p => {
+    const mine = keys.filter(k => db.schedule[k] === p), past = mine.filter(k => k < tk);
+    const done = past.reduce((s, k) => s + (db.done[k] || []).filter(x => db.tasks.includes(x)).length, 0);
+    return { p, n: mine.length, we: mine.filter(k => new Date(k + 'T00:00').getDay() % 6 === 0).length, sk: skipped[p] || 0,
+      task: db.tasks.length && past.length ? Math.round(100 * done / (past.length * db.tasks.length)) + '%' : '—' };
+  });
+  const avg = f => rows.reduce((s, r) => s + r[f], 0) / (rows.length || 1);
+  const avgN = avg('n'), avgWe = avg('we'), off = (v, m) => Math.abs(v - m) >= 1 ? 'warn' : '';
+  const fmt1 = x => x.toFixed(1).replace('.', ',').replace(',0', '');
+  statBody.innerHTML = rows.map(r => `<tr><td>${esc(r.p)}</td><td class="${off(r.n, avgN)}">${r.n}</td><td class="${off(r.we, avgWe)}">${r.we}</td>
+    <td>${r.sk}</td><td>${r.task}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Chưa có nhân sự.</td></tr>';
+  statNote.textContent = rows.length ? `Trung bình mỗi người: ${fmt1(avgN)} ngày, ${fmt1(avgWe)} ngày cuối tuần. Số màu cam là lệch từ 1 ngày trở lên so với trung bình. Tính cả các ngày đã xếp sắp tới.` : '';
+}
+statRange.onchange = renderStats;
+
+const renderAll = () => { renderToday(); renderSchedule(); renderLog(); renderPeople(); renderStats(); renderSettings(); };
 
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));

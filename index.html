@@ -34,7 +34,8 @@
     input, select, textarea { font-size:16px !important; }
     button { min-height:40px; }
     th, td { padding:6px 4px; }
-    td button { white-space:nowrap; }
+    td button { white-space:nowrap; margin:0 0 4px; }
+    td select { max-width:130px; }
   }
   section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
   section[hidden] { display:none; }
@@ -50,6 +51,7 @@
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   tr.we td { background:var(--we); }
   tr.today td { background:#e8f0fe; font-weight:600; }
+  tr.pick td { background:#fde68a; }
   .muted { color:var(--muted); }
   .ok { color:var(--ok); }
   .warn { color:var(--warn); }
@@ -96,10 +98,21 @@
     <div class="row">
       <input type="month" id="month">
       <button id="autoBtn">Tự xếp xoay vòng</button>
+      <button class="ghost" id="shareBtn">Gửi lịch tháng</button>
       <button class="ghost" onclick="print()">In</button>
     </div>
-    <div class="wrap"><table><thead><tr><th>Ngày</th><th>Thứ</th><th>Người trực</th><th>Trạng thái</th></tr></thead><tbody id="schedBody"></tbody></table></div>
-    <p class="muted">"Qua lượt": mất lượt hoặc trực bù, chọn ở tab Cài đặt.</p>
+    <p class="warn" id="swapHint"></p>
+    <div class="wrap"><table><thead><tr><th>Ngày</th><th>Người trực</th><th>Trạng thái</th></tr></thead><tbody id="schedBody"></tbody></table></div>
+    <p class="muted">"Qua lượt": mất lượt hoặc trực bù, chọn ở tab Cài đặt. "Đổi": bấm ở 2 ngày để đổi người trực cho nhau.</p>
+
+    <h2>Thêm vào app Lịch</h2>
+    <div class="row">
+      <select id="icsWho"></select>
+      <button id="icsDownload">Thêm vào Lịch máy này</button>
+      <button class="ghost" id="icsShare">Gửi file lịch</button>
+    </div>
+    <p class="muted">Gồm các ngày trực từ hôm nay trở đi, app Lịch nhắc lúc 9 giờ sáng hôm trước, kể cả khi app Trực Ban đang đóng.
+      Lịch thay đổi thì thêm lại; nếu thấy ngày bị trùng, xoá bản cũ trong app Lịch.</p>
   </section>
 
   <section id="log" hidden>
@@ -239,12 +252,16 @@ function renderSchedule() {
     const tasks = db.tasks.length && k <= tk ? ` <span class="muted">(${doneN}/${db.tasks.length} việc)</span>` : '';
     let st = '';
     if (n && k < tk) st = `<span class="ok">✓ Đã trực</span>${tasks}`;
-    else if (n && k === tk) st = `Đang trực${tasks} <button class="ghost" data-skip="${k}">Qua lượt</button>`;
-    else if (n) st = `<button class="ghost" data-skip="${k}">Qua lượt</button>`;
+    else if (n) st = `${k === tk ? `Đang trực${tasks} ` : ''}<button class="ghost" data-skip="${k}">Qua lượt</button>
+      <button class="ghost" data-swap="${k}">${k === swapFrom ? 'Huỷ' : 'Đổi'}</button>`;
     if (db.skips[k]) st += ` <span class="muted">(${esc(db.skips[k])})</span>`;
-    return `<tr class="${we?'we':''} ${k===tk?'today':''}"><td>${fmtK(k)}</td><td>${DOW[d.getDay()]}</td>
+    return `<tr class="${we?'we':''} ${k===tk?'today':''} ${k===swapFrom?'pick':''}"><td>${fmtK(k)}<br><span class="muted">${DOW[d.getDay()]}</span></td>
       <td><select data-k="${k}">${opts(n)}</select></td><td>${st}</td></tr>`;
   }).join('');
+  swapHint.textContent = swapFrom ? `Đang đổi ca ngày ${fmtK(swapFrom)} (${db.schedule[swapFrom]}): bấm "Đổi" ở ngày thứ hai.` : '';
+  const who = icsWho.value;
+  icsWho.innerHTML = '<option value="">Cả đội</option>' + db.people.map(p => `<option>${esc(p)}</option>`).join('');
+  icsWho.value = db.people.includes(who) ? who : '';
 }
 
 function renderLog() {
@@ -309,7 +326,50 @@ function doSkip(k) {
   db.skips[k] = (db.skips[k] ? db.skips[k] + '; ' : '') + who + ' qua lượt' + (db.makeUp && nextK ? `, trực bù ${fmtK(nextK)}` : '');
   save(); renderAll();
 }
-document.addEventListener('click', e => { if (e.target.dataset.skip) doSkip(e.target.dataset.skip); });
+let swapFrom = null;
+function doSwap(k) {
+  if (!swapFrom) { swapFrom = k; return renderSchedule(); }
+  const a = swapFrom; swapFrom = null;
+  if (a !== k && db.schedule[a] !== db.schedule[k] && confirm(`Đổi ca?\n${fmtK(a)}: ${db.schedule[a]} → ${db.schedule[k]}\n${fmtK(k)}: ${db.schedule[k]} → ${db.schedule[a]}`)) {
+    [db.schedule[a], db.schedule[k]] = [db.schedule[k], db.schedule[a]];
+    const note = (x, y) => db.skips[x] = (db.skips[x] ? db.skips[x] + '; ' : '') + `${db.schedule[x]} đổi ca với ngày ${fmtK(y)}`;
+    note(a, k); note(k, a); save(); renderAll();
+  } else renderSchedule();
+}
+document.addEventListener('click', e => {
+  if (e.target.dataset.skip) doSkip(e.target.dataset.skip);
+  if (e.target.dataset.swap) doSwap(e.target.dataset.swap);
+});
+
+// Gửi lịch tháng dạng chữ (Zalo, Messenger...).
+shareBtn.onclick = async () => {
+  const [y, m] = month.value.split('-');
+  const text = `LỊCH TRỰC BAN THÁNG ${m}/${y}\n` + monthDays(month.value).map(d => `${DOW[d.getDay()]} ${fmtK(ymd(d))}: ${db.schedule[ymd(d)] || '—'}`).join('\n');
+  if (navigator.share) { try { return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); alert('Đã chép lịch. Mở Zalo và dán vào nhóm để gửi.'); }
+  catch { prompt('Chép nội dung lịch dưới đây:', text); }
+};
+
+// File lịch .ics: mỗi ngày trực là sự kiện cả ngày, nhắc 9h sáng hôm trước. UID theo ngày để lần thêm sau cập nhật đúng ngày đó.
+function icsFor(who) {
+  const tk = todayK(), d8 = k => k.replace(/-/g, '');
+  const tx = s => String(s).replace(/[\\;,]/g, c => '\\' + c).replace(/\n/g, '\\n');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const ev = Object.keys(db.schedule).sort().filter(k => k >= tk && (!who || db.schedule[k] === who)).map(k => [
+    'BEGIN:VEVENT', `UID:trucban-${k}@khahoa45-sketch.github.io`, `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${d8(k)}`, `DTEND;VALUE=DATE:${d8(ymd(addDays(new Date(k + 'T00:00'), 1)))}`,
+    `SUMMARY:${tx('Trực ban: ' + db.schedule[k])}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${tx('Ngày mai ' + db.schedule[k] + ' trực ban')}`, 'TRIGGER:-PT15H', 'END:VALARM',
+    'END:VEVENT'].join('\r\n'));
+  return ev.length && ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TrucBan//VI', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
+}
+function icsFile() {
+  const who = icsWho.value, txt = icsFor(who);
+  if (!txt) { alert('Không có ngày trực nào từ hôm nay trở đi' + (who ? ` của ${who}.` : '.')); return null; }
+  return new File([txt], `lich-truc-ban${who ? '-' + who.replace(/\s+/g, '-') : ''}.ics`, { type: 'text/calendar' });
+}
+icsDownload.onclick = () => { const f = icsFile(); if (f) download(f); };
+icsShare.onclick = () => { const f = icsFile(); if (f) shareFile(f); };
 
 // --- Hôm nay: công việc & nhắc nhở ---
 taskList.onchange = e => {
@@ -395,15 +455,18 @@ taskBody.onclick = e => {
   const i = e.target.dataset.rmtask;
   if (i !== undefined) { db.tasks.splice(i, 1); save(); renderAll(); }
 };
-exportBtn.onclick = async () => {
-  const file = new File([JSON.stringify(db, null, 2)], `trucban-${todayK()}.json`, { type: 'application/json' });
-  // Trên iPhone mở bảng Chia sẻ để lưu vào Tệp, gửi Zalo/email...
+function download(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+}
+// Trên iPhone mở bảng Chia sẻ để lưu vào Tệp, gửi Zalo/email...; máy không hỗ trợ thì tải về.
+async function shareFile(file) {
   if (navigator.canShare?.({ files: [file] })) {
     try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; }
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-};
+  download(file);
+}
+exportBtn.onclick = () => shareFile(new File([JSON.stringify(db, null, 2)], `trucban-${todayK()}.json`, { type: 'application/json' }));
 importFile.onchange = async () => {
   try {
     const d = JSON.parse(await importFile.files[0].text());
